@@ -40,15 +40,68 @@ function join(){
   <small>已报名请用原参赛码查询，请勿重复报名。</small>
   </form>`)}
 
+const pinKey='laishuo.savedPins.v1'
+function savedPins(){
+  try{
+    const list=JSON.parse(localStorage.getItem(pinKey)||'[]')
+    return list.filter(p=>p && typeof p.code==='string' && /^[A-F0-9]{16}$/.test(p.code) && typeof p.name==='string' && typeof p.grade==='string')
+  }catch{return []}
+}
+function updatePin(r,remove=false){
+  try{
+    const list=savedPins().filter(p=>p.code!==r.code)
+    if(!remove) list.unshift({code:r.code,name:r.name,grade:r.grade})
+    if(list.length) localStorage.setItem(pinKey,JSON.stringify(list))
+    else localStorage.removeItem(pinKey)
+    return true
+  }catch{return false}
+}
 function lookup(){
-  show(`<form class="card" onsubmit="event.preventDefault();api('get',{code:this.elements.pin.value.replace(/\\s/g,'').toUpperCase()},result)"><h2>我的比赛</h2>
-  <input name="pin" required placeholder="输入 16 位参赛码">
-  <button class="primary wide">查询参赛状态</button>
-  </form>`)}
+  const pins=savedPins()
+  show(`<form class="card" onsubmit="event.preventDefault();lookupPin(this,event.submitter)"><h2>我的比赛</h2>
+  ${pins.length?`<label>本机已保存的参赛码
+    <select name="saved" onchange="choosePin(this.form)">
+      <option value="">选择选手，自动填入参赛码</option>
+      ${pins.map(p=>'<option value="'+p.code+'">'+esc(p.name)+' · '+esc(p.grade)+' · 尾号 '+p.code.slice(-4)+'</option>').join('')}
+    </select></label>
+    <button hidden type="button" class="link" name="forget" onclick="forgetPin(this.form)">从本机删除所选参赛码</button>`:''}
+  <input name="pin" required autocomplete="off" autocapitalize="characters" spellcheck="false" aria-label="参赛码" placeholder="输入 16 位参赛码">
+  <button class="primary wide" type="submit">查询参赛状态</button>
+  <button class="wide" type="submit" value="save">保存到本机并查询</button>
+  <small>仅保存在当前浏览器。使用这台设备的人也能凭码答题，请勿在公用设备上保存。</small>
+  </form>`)
+}
+function choosePin(form){
+  const {pin,saved,forget}=form.elements
+  pin.value=saved.value
+  forget.hidden=!saved.value
+}
+function forgetPin(form){
+  const code=form.elements.saved.value
+  if(!code||!confirm('从本机删除尾号 '+code.slice(-4)+' 的参赛码？报名和成绩不受影响。'))return
+  if(updatePin({code},true))lookup()
+  else msg.textContent='无法删除，请检查浏览器存储权限。'
+}
+function lookupPin(form,button){
+  const code=form.elements.pin.value.replace(/\s/g,'').toUpperCase()
+  const save=button?.value==='save'
+  api('get',{code},r=>{
+    if(!form.isConnected)return
+    result(r)
+    if(save)savePin(r)
+  })
+}
+function savePin(r){
+  if(updatePin(r)){
+    const button=box.querySelector('.save-pin')
+    button.textContent='已保存到本机'
+    button.disabled=true
+  }else msg.textContent='浏览器无法保存，请截图保留参赛码。'
+}
 
-function result(r){state=r;show(`<div class="card">
+function result(r){state=r;const saved=savedPins().some(p=>p.code===r.code);show(`<div class="card">
   <small>${r.grade} · ${esc(r.name)}</small>
-  <h2>${r.s1===null?'报名成功':r.s2!==null?'复试完成':r.pass?'恭喜晋级复试':'海选已交卷'}</h2>${r.s1===null?'':'<p>海选 '+r.s1+' 分'+(r.s2!==null?' · 复试 '+r.s2+' 分':'')+'</p>'}<div class="code">${r.code}</div><p>请截图保存参赛码，凭码查询和参赛。请勿发到群里。</p>${r.qs.length?'<small>本轮 10 题，每个参赛码限交一次。退出后需要从第一题重新作答。</small><button class="wide primary" onclick="ans=[];idx=0;quiz()">开始'+(r.pass?'复试':'海选')+' →</button>':r.s1===null?'海选还未开放，请留意通知，届时从同一链接进入。':r.s2===null?'暂未获得复试资格，请关注主办方通知。':'感谢参与！'}<button class="wide" onclick="api('get',{code:state.code},result)">刷新状态</button></div>`)}
+  <h2>${r.s1===null?'报名成功':r.s2!==null?'复试完成':r.pass?'恭喜晋级复试':'海选已交卷'}</h2>${r.s1===null?'':'<p>海选 '+r.s1+' 分'+(r.s2!==null?' · 复试 '+r.s2+' 分':'')+'</p>'}<div class="code">${r.code}</div><button class="wide save-pin" onclick="savePin(state)" ${saved?'disabled':''}>${saved?'已保存到本机':'保存参赛码到本机'}</button><p>下次在同一浏览器选择选手即可填入。请勿在公用设备上保存，建议另存截图备份。</p>${r.qs.length?'<small>本轮 10 题，每个参赛码限交一次。退出后需要从第一题重新作答。</small><button class="wide primary" onclick="ans=[];idx=0;quiz()">开始'+(r.pass?'复试':'海选')+' →</button>':r.s1===null?'海选还未开放，请留意通知，届时从同一链接进入。':r.s2===null?'暂未获得复试资格，请关注主办方通知。':'感谢参与！'}<button class="wide" onclick="api('get',{code:state.code},result)">刷新状态</button></div>`)}
 
 function quiz(){
   let card=box.querySelector('.quiz')
