@@ -5,10 +5,12 @@ const esc=s=>String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll
 function show(s){box.innerHTML=s;msg.textContent='';scrollTo(0,0)}
 async function api(op,data,cb){msg.textContent='正在处理…';try{let res=await fetch('/api',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({op,...data})}),r=await res.json();msg.textContent=r.error||'';if(!r.error)cb(r)}catch{msg.textContent='网络异常，请重试'}}
 
+let samples={}
 function home(){
   key=''; rows=[]; state=null; ans=[]
   show('<p>正在读取赛事信息…</p>')
   api('status',{},s=>{
+    samples=s.samples
     show(`<div class="hero">
   <strong>来 说 杯</strong>
   <h1>古诗词大赛</h1>
@@ -18,7 +20,7 @@ function home(){
         <div class="row">
   <b>${s.signup?'报名开放中':'报名已关闭'}</b>
           <small>${s.exam?'海选进行中':'海选暂未开放'}</small></div>
-        <p>从 40 首诗里随机抽取 10 首，每题 10 分。交卷后查看分数，晋级后凭原参赛码参加复试。</p>
+        <p>按报名年级出题，每轮随机抽取 10 首，每题 10 分。晋级后凭原参赛码参加复试，两轮诗目不重复。</p>
         ${s.signup?'<button class="primary wide" onclick="join()">立即报名 →</button>':''}
         <button class="wide" onclick="lookup()">凭参赛码答题 / 查成绩</button>
       </div>`)
@@ -29,16 +31,22 @@ function join(){
   show(`<form class="card" onsubmit="event.preventDefault();this.querySelector('button').disabled=true;api('join',Object.fromEntries(new FormData(this)),result).finally(()=>this.querySelector('button').disabled=false)"><h2>海选报名</h2>
   <label>选手姓名或昵称<input required name="name" maxlength="16" placeholder="请填写便于老师识别的名字">
   </label>
-  <label>所在年级<select name="grade">
-  <option>一年级</option>
-  <option>二年级</option><option>三年级</option><option>四年级</option><option>五年级</option><option>六年级</option><option>初一</option><option>初二</option><option>初三</option><option>高一</option><option>高二</option><option>高三</option>
+  <label>所在年级<select name="grade" required onchange="showSamples(this.value)">
+    <option value="" disabled selected>请选择所在年级</option>
+    ${Object.keys(samples).map(g=>'<option>'+esc(g)+'</option>').join('')}
   </select>
+  <small>两轮都按所选年级出题，报名后无法自行更改。</small>
+  <small id="samples" aria-live="polite"></small>
   </label>
   <label>
   <input type="checkbox" name="consent" value="yes" required> 家长已同意主办方为本次比赛保存姓名或昵称、年级和成绩。可联系主办方申请删除。</label>
   <button class="primary wide">领取参赛码</button>
   <small>已报名请用原参赛码查询，请勿重复报名。</small>
   </form>`)}
+
+function showSamples(grade){
+  box.querySelector('#samples').textContent=' '+grade+'诗目示例：'+samples[grade].map(t=>'《'+t+'》').join('、')
+}
 
 const pinKey='laishuo.savedPins.v1'
 function savedPins(){
@@ -108,7 +116,7 @@ function quiz(){
   const starting=!card
   if(starting){
     box.innerHTML=`<div class="card quiz">
-      <div class="row"><b>${state.pass?'复试':'海选'} · 选出下一句</b><span class="count"></span></div>
+      <div class="row"><b>${esc(state.grade)} · ${state.pass?'复试':'海选'} · 选出下一句</b><span class="count"></span></div>
       <progress max="10" aria-label="答题进度"></progress>
       <div class="verse" aria-live="polite"><small></small><div></div></div>
       <div class="choices">${[0,1,2].map(i=>'<button class="wide" onclick="choose('+i+')"></button>').join('')}</div>
@@ -153,9 +161,14 @@ function admin(){
   <input required name="pw" type="password" placeholder="管理密码">
   <button class="wide primary">进入后台</button>
   </form>`)}
-let poems=[], flags={}
+let poems={}, flags={}
 
 function refresh(){api('list',{key},r=>{flags={signup:!!r.signup,exam:!!r.exam};rows=r.rows.sort((a,b)=>(b.s1??-1)-(a.s1??-1));poems=r.poems;panel()})}
+
+function poemList(){
+  const groups=Object.entries(poems).filter(([grade])=>!Object.hasOwn(poems,filter)||grade===filter)
+  return groups.map(([grade,titles])=>`<details><summary>${esc(grade)}诗库 · ${titles.length} 首</summary>${titles.map(esc).join(' / ')}</details>`).join('')
+}
 
 function panel(){
   show(`<div class="card">
@@ -168,7 +181,7 @@ function panel(){
   <input type="checkbox" ${flags.signup?'checked':''} onchange="toggleStage('signup',this)"> 接受新报名</label><label>
   <input type="checkbox" ${flags.exam?'checked':''} onchange="toggleStage('exam',this)"> 开放海选答题与交卷</label><small>关闭海选后，尚未交卷的选手也无法提交。已晋级选手可继续复试。</small>
 </div>
-<select onchange="filter=this.value;panel()">${['全部年级','一年级','二年级','三年级','四年级','五年级','六年级','初一','初二','初三','高一','高二','高三','已晋级'].map(v=>'<option '+(v===filter?'selected':'')+'>'+v+'</option>').join('')}</select><small>按海选成绩排序。勾选后立即开放复试，复试交卷后锁定。</small>${rows.map((x,i)=>filter&&filter!=='全部年级'&&filter!==x.grade&&!(filter==='已晋级'&&x.pass)?'':`<div class="row item"><div>
+<select onchange="filter=this.value;panel()">${['全部年级',...Object.keys(poems),'已晋级'].map(v=>'<option '+(v===filter?'selected':'')+'>'+v+'</option>').join('')}</select><small>按海选成绩排序。勾选后立即开放复试，复试交卷后锁定。</small>${rows.map((x,i)=>filter&&filter!=='全部年级'&&filter!==x.grade&&!(filter==='已晋级'&&x.pass)?'':`<div class="row item"><div>
   <b>${esc(x.name)}</b> · ${x.grade}<small>海选 ${x.s1??'未交'}　复试 ${x.s2??'未交'}</small>
   <details style="margin-top:6px">
     <summary style="cursor:pointer;font-size:14px">查看完整参赛码 · 尾号 ${x.id.slice(-4)}</summary>
@@ -176,7 +189,7 @@ function panel(){
     <button type="button" class="link" onclick="copyEntryCode(this)">复制</button>
   </details></div>
   <label>
-  <input type="checkbox" ${x.pass?'checked':''} ${x.s1===null||x.s2!==null?'disabled':''} onchange="changePass(${i},this)">晋级</label></div>`).join('')||'<p>暂无符合条件的选手</p>'}<details><summary>本组诗库 · 40 首</summary>${poems.map(esc).join(' / ')}</details></div>`)}
+  <input type="checkbox" ${x.pass?'checked':''} ${x.s1===null||x.s2!==null?'disabled':''} onchange="changePass(${i},this)">晋级</label></div>`).join('')||'<p>暂无符合条件的选手</p>'}${poemList()}</div>`)}
 
 async function copyEntryCode(button) {
   const code = button.previousElementSibling

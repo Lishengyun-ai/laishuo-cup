@@ -8,13 +8,23 @@ import { randomUUID } from 'node:crypto'
 
 const key = randomUUID()
 const player = {op:'join',name:'小诗',grade:'一年级',consent:'yes'}
-const bank = readFileSync('data/poems.txt','utf8').trim().split(/\r?\n/).map(s=>s.split(' '))
+const grades = ['一年级','二年级','三年级','四年级','五年级','六年级','初一','初二','初三','高一','高二','高三']
+const bank = new Map()
+for (const section of readFileSync('data/poems.txt','utf8').trim().split('[').slice(1)) {
+  const [header,...lines] = section.trim().split(/\r?\n/)
+  bank.set(header.slice(0,-1), lines.map(s=>s.split(' ')))
+}
 const open = {op:'settings',key,signup:false,exam:true}
-const solve = qs => qs.map(q=>{
+const solve = (qs,grade=player.grade) => qs.map(q=>{
+  const poems = bank.get(grade)
+  assert.equal(new Set(q.options.map(s=>s.length)).size,1)
+  assert.ok(q.options.every(s=>poems.some(p=>p[2]===s || p[4]===s)))
   assert.equal(new Set(q.options).size,3)
   assert.equal('answer' in q,false)
-  const poem=bank.find(p=>p[0]===q.title)
-  const i = q.options.indexOf(poem[poem.indexOf(q.line)+1])
+  const poem=poems.find(p=>p[0]===q.title)
+  assert.ok(poem, grade+'不含'+q.title)
+  assert.ok(q.line===poem[1] || q.line===poem[3])
+  const i = q.options.indexOf(q.line===poem[1] ? poem[2] : poem[4])
   assert.ok(i>=0)
   return i
 })
@@ -85,13 +95,51 @@ test('数据库重启后保留选手及赛事设置',()=>{
   const {rmdirSync}=process.getBuiltinModule('node:fs')
   rmdirSync(dir)
 })
-test('十二个年级均可报名、查询并在后台显示',()=>{
- const app=contest(':memory:',key)
- const grades=['一年级','二年级','三年级','四年级','五年级','六年级','初一','初二','初三','高一','高二','高三']
- for(const grade of grades){
-  const r=app.run({...player,grade})
-  assert.equal(r.grade,grade)
-  assert.equal(app.run({op:'get',code:r.code}).grade,grade)
- }
- assert.deepEqual(new Set(app.run({op:'list',key}).rows.map(x=>x.grade)),new Set(grades))
+
+test('十二个年级的诗库互不重复，报名示例和管理端目录与题库一致',()=>{
+  const app=contest(':memory:',key)
+  const {samples}=app.run({op:'status'})
+  const {poems}=app.run({op:'list',key})
+  assert.deepEqual([...bank.keys()],grades)
+  assert.deepEqual(Object.keys(samples),grades)
+  assert.deepEqual(Object.keys(poems),grades)
+  const titles = new Set()
+  const lines = new Set()
+  for (const [grade,group] of bank) {
+    assert.equal(group.length,24)
+    assert.deepEqual(poems[grade],group.map(p=>p[0]))
+    assert.deepEqual(samples[grade],poems[grade].slice(0,3))
+    for (const [title,...verses] of group) {
+      assert.equal(titles.has(title),false,title)
+      titles.add(title)
+      assert.equal(verses.length,4)
+      for (const line of verses) {
+        assert.equal(lines.has(line),false,line)
+        lines.add(line)
+      }
+    }
+  }
+  app.close()
+})
+
+test('十二个年级两轮各十首，按报名年级抽题和生成选项，交卷时不能改年级',()=>{
+  const app=contest(':memory:',key)
+  const {run}=app
+  run({...open,signup:true})
+  for (const grade of grades) {
+    const {code,qs:first}=run({...player,grade})
+    const get=()=>run({op:'get',code,grade:'高四'})
+    assert.equal(get().grade,grade)
+    assert.equal(first.length,10)
+    assert.deepEqual(get().qs,first)
+    const submit={op:'submit',code,grade:'高四'}
+    assert.equal(run({...submit,round:1,answers:solve(first,grade)}).s1,100)
+    assert.ok(run({op:'pass',code,key,pass:true,grade:'高四'}).ok)
+    const second=get().qs
+    assert.equal(second.length,10)
+    assert.equal(new Set([...first,...second].map(q=>q.title)).size,20)
+    assert.equal(run({...submit,round:2,answers:solve(second,grade)}).s2,100)
+  }
+  assert.deepEqual(run({op:'list',key}).rows.map(x=>x.grade).sort(),[...grades].sort())
+  app.close()
 })
