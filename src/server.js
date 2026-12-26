@@ -1,6 +1,6 @@
 import { createServer } from 'node:http'
 import { randomBytes } from 'node:crypto'
-import { mkdirSync, readFileSync } from 'node:fs'
+import { mkdirSync, readFileSync, existsSync } from 'node:fs'
 import { contest } from './contest.js'
 
 const port = Number(process.env.PORT || 8787)
@@ -12,7 +12,15 @@ if ((process.env.NODE_ENV === 'production' || host !== '127.0.0.1') && (!passwor
 const secret = password || randomBytes(12).toString('hex')
 if (!password) console.log('本机临时管理密码', secret)
 mkdirSync('storage',{recursive:true})
-const app = contest('storage/contest.sqlite',secret)
+const database = 'storage/contest.sqlite'
+const fresh = !existsSync(database)
+const app = contest(database,secret)
+// Keep signup and the preliminary round open on fresh trial instances only.
+if (process.env.RENDER_SERVICE_ID === 'srv-dcnkktmc6qcc73dn64qg' && !process.env.RENDER_DISK_ID && process.env.CUP_TRIAL !== '0') {
+  if (fresh) app.run({op:'settings',key:secret,signup:true,exam:true})
+  const {rows,signup,exam} = app.run({op:'list',key:secret})
+  console.log('Contest startup', {players:rows.length,signup,exam})
+}
 const files = new Map([['/', ['index.html','text/html']], ['/app.js',['app.js','text/javascript']], ['/style.css',['style.css','text/css']]])
 const counters = new Map()
 setInterval(() => counters.clear(),60000).unref()
