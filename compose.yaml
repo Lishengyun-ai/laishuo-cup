@@ -1,0 +1,13 @@
+services:
+  cup:
+    build: .
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:8787:8787"
+    environment:
+      CUP_PASSWORD: ${CUP_PASSWORD:?Set CUP_PASSWORD in .env}
+      TRUST_PROXY: ${TRUST_PROXY:-0}
+    volumes:
+      - contest-data:/app/storage
+volumes:
+  contest-data:

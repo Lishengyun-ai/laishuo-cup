@@ -1,0 +1,11 @@
+services:
+  - type: web
+    name: laishuo-cup
+    runtime: docker
+    plan: free
+    healthCheckPath: /health
+    envVars:
+      - key: CUP_PASSWORD
+        generateValue: true
+      - key: CUP_TRIAL
+        value: "1"
