@@ -85,9 +85,30 @@ function panel(){
   <input type="checkbox" ${flags.exam?'checked':''} onchange="toggleStage('exam',this)"> 开放海选答题与交卷</label><small>关闭海选后，尚未交卷的选手也无法提交。已晋级选手可继续复试。</small>
 </div>
 <select onchange="filter=this.value;panel()">${['全部年级','一年级','二年级','三年级','四年级','五年级','六年级','初一','初二','初三','高一','高二','高三','已晋级'].map(v=>'<option '+(v===filter?'selected':'')+'>'+v+'</option>').join('')}</select><small>按海选成绩排序。勾选后立即开放复试，复试交卷后锁定。</small>${rows.map((x,i)=>filter&&filter!=='全部年级'&&filter!==x.grade&&!(filter==='已晋级'&&x.pass)?'':`<div class="row item"><div>
-  <b>${esc(x.name)}</b> · ${x.grade}<small>海选 ${x.s1??'未交'}　复试 ${x.s2??'未交'}　码尾 ${x.id.slice(-4)}</small></div>
+  <b>${esc(x.name)}</b> · ${x.grade}<small>海选 ${x.s1??'未交'}　复试 ${x.s2??'未交'}</small>
+  <details style="margin-top:6px">
+    <summary style="cursor:pointer;font-size:14px">查看完整参赛码 · 尾号 ${x.id.slice(-4)}</summary>
+    <code style="user-select:all;font-size:15px;overflow-wrap:anywhere">${esc(x.id)}</code>
+    <button type="button" class="link" onclick="copyEntryCode(this)">复制</button>
+  </details></div>
   <label>
   <input type="checkbox" ${x.pass?'checked':''} ${x.s1===null||x.s2!==null?'disabled':''} onchange="changePass(${i},this)">晋级</label></div>`).join('')||'<p>暂无符合条件的选手</p>'}<details><summary>本组诗库 · 40 首</summary>${poems.map(esc).join(' / ')}</details></div>`)}
+
+async function copyEntryCode(button) {
+  const code = button.previousElementSibling
+  try {
+    await navigator.clipboard.writeText(code.textContent)
+    button.textContent = '已复制'
+  } catch {
+    const range = document.createRange()
+    range.selectNodeContents(code)
+    const selection = window.getSelection()
+    selection.removeAllRanges()
+    selection.addRange(range)
+    button.textContent = '请手动复制'
+  }
+  setTimeout(() => { button.textContent = '复制' }, 2500)
+}
 
 function toggleStage(field,el) {
   const value=el.checked
