@@ -50,16 +50,47 @@ function result(r){state=r;show(`<div class="card">
   <small>${r.grade} · ${esc(r.name)}</small>
   <h2>${r.s1===null?'报名成功':r.s2!==null?'复试完成':r.pass?'恭喜晋级复试':'海选已交卷'}</h2>${r.s1===null?'':'<p>海选 '+r.s1+' 分'+(r.s2!==null?' · 复试 '+r.s2+' 分':'')+'</p>'}<div class="code">${r.code}</div><p>请截图保存参赛码，凭码查询和参赛。请勿发到群里。</p>${r.qs.length?'<small>本轮 10 题，每个参赛码限交一次。退出后需要从第一题重新作答。</small><button class="wide primary" onclick="ans=[];idx=0;quiz()">开始'+(r.pass?'复试':'海选')+' →</button>':r.s1===null?'海选还未开放，请留意通知，届时从同一链接进入。':r.s2===null?'暂未获得复试资格，请关注主办方通知。':'感谢参与！'}<button class="wide" onclick="api('get',{code:state.code},result)">刷新状态</button></div>`)}
 
-function quiz(){let q=state.qs[idx];show(`<div class="card">
-  <div class="row">
-  <b>${state.pass?'复试':'海选'} · 选出下一句</b>${idx+1} / 10</div><progress value="${idx+1}" max="10">
-  </progress>
-  <div class="verse">
-  <small>《${esc(q.title)}》</small>
-  <br>${esc(q.line)}，</div>${q.options.map((s,i)=>'<button class="wide '+(ans[idx]===i?'active':'')+'" onclick="ans[idx]='+i+';quiz()">'+'ABC'[i]+'　'+esc(s)+'</button>').join('')}<br><br>
-  <div class="row">
-  <button onclick="idx--;quiz()" ${idx?'':'disabled'}>上一题</button><button class="primary" ${ans[idx]==null?'disabled':''} onclick="next()">${idx===9?'确认交卷':'下一题 →'}</button></div>
-  </div>`)}
+function quiz(){
+  let card=box.querySelector('.quiz')
+  const starting=!card
+  if(starting){
+    box.innerHTML=`<div class="card quiz">
+      <div class="row"><b>${state.pass?'复试':'海选'} · 选出下一句</b><span class="count"></span></div>
+      <progress max="10" aria-label="答题进度"></progress>
+      <div class="verse" aria-live="polite"><small></small><div></div></div>
+      <div class="choices">${[0,1,2].map(i=>'<button class="wide" onclick="choose('+i+')"></button>').join('')}</div>
+      <div class="row actions"><button onclick="idx--;quiz()">上一题</button><button class="primary" onclick="next()"></button></div>
+    </div>`
+    card=box.querySelector('.quiz')
+  }
+  msg.textContent=''
+  const q=state.qs[idx]
+  card.querySelector('.count').textContent=(idx+1)+' / 10'
+  card.querySelector('progress').value=idx+1
+  card.querySelector('.verse small').textContent='《'+q.title+'》'
+  card.querySelector('.verse div').textContent=q.line+'，'
+  card.querySelectorAll('.choices button').forEach((button,i)=>{
+    button.textContent='ABC'[i]+'　'+q.options[i]
+  })
+  card.querySelector('.actions button').disabled=idx===0
+  card.querySelector('.primary').textContent=idx===9?'确认交卷':'下一题 →'
+  updateSelection()
+  if(starting) card.scrollIntoView({block:'nearest'})
+}
+
+function choose(i){
+  ans[idx]=i
+  updateSelection()
+}
+
+function updateSelection(){
+  box.querySelectorAll('.choices button').forEach((button,i)=>{
+    const selected=ans[idx]===i
+    button.classList.toggle('active',selected)
+    button.setAttribute('aria-pressed',String(selected))
+  })
+  box.querySelector('.primary').disabled=ans[idx]==null
+}
 
 function next(){if(idx<9){idx++;quiz()}else if(confirm('交卷后不能修改，确定提交吗？'))api('submit',{code:state.code,round:state.pass?2:1,answers:ans},result)}
 
