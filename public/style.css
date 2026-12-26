@@ -39,3 +39,20 @@ form{margin:0}
 
 
 .code{overflow-wrap:anywhere} .item{overflow-wrap:anywhere} .item label{flex-shrink:0}
+/* Reserve the same space for each question and its controls. */
+.quiz{padding:clamp(14px,3vh,28px);scroll-margin-block:10px;overflow-anchor:none}
+.quiz progress{display:block;margin-top:8px;height:12px}
+.quiz .verse{margin:clamp(10px,2.5vh,24px) 0}
+.quiz .verse small{display:grid;align-items:center;min-height:2.6em}
+.quiz .verse div{min-height:1.3em}
+.quiz .choices{display:grid;gap:clamp(6px,1.4vh,12px)}
+.quiz .wide{margin:0;min-height:44px;padding:clamp(7px,1.5vh,12px) 8px}
+.quiz .actions{margin-top:clamp(12px,2.6vh,24px)}
+.quiz .actions button{min-height:44px;padding:8px 12px}
+.quiz .primary{min-width:7em}
+body:has(.quiz) header{padding-block:10px}
+main:has(.quiz){padding-block:10px}
+main:has(.quiz) [role=note]{font-size:13px;margin:0 0 10px}
+@media(max-width:360px){
+  .quiz .verse div{font-size:clamp(18px,6vw,21px)}
+}
